@@ -11,12 +11,14 @@ import {
 import type {
 	BuiltInMessageRenderer,
 	BuiltInMessageRendererTransform,
+	MarkdownTransformer,
 	SessionMessageRenderContext,
 } from "../../../core/extensions/types.ts";
 import type { BranchSummaryMessage } from "../../../core/messages.ts";
 import { getMarkdownTheme, theme } from "../theme/theme.ts";
 import { composeBuiltInMessageRenderer } from "./built-in-message-renderer.ts";
-import { keyText } from "./keybinding-hints.ts";
+import { keyHint, keyText } from "./keybinding-hints.ts";
+import { createMarkdownTransform } from "./markdown-transform.ts";
 
 /** A complete branch-summary row, including spacing and native disclosure. */
 export class BranchSummaryMessageComponent extends Container {
@@ -33,6 +35,8 @@ export class BranchSummaryMessageComponent extends Container {
 		transforms: readonly BuiltInMessageRendererTransform<"branchSummary">[] = [],
 		renderContext: SessionMessageRenderContext = {},
 		outputPad = 1,
+		markdownTransformers: readonly MarkdownTransformer[] = [],
+		timestamp?: string,
 	) {
 		super();
 		this.message = message;
@@ -44,10 +48,22 @@ export class BranchSummaryMessageComponent extends Container {
 			body.addChild(new Text(theme.fg("customMessageLabel", `\x1b[1m[branch]\x1b[22m`), 0, 0));
 			body.addChild(new Spacer(1));
 			if (options.expanded) {
+				const transform = createMarkdownTransform(
+					"summary",
+					() => false,
+					markdownTransformers,
+					options.entryId,
+					timestamp,
+				);
 				body.addChild(
-					new Markdown(`**Branch Summary**\n\n${snapshot.summary}`, 0, 0, this.markdownTheme, {
-						color: (text: string) => theme.fg("customMessageText", text),
-					}),
+					new Markdown(
+						snapshot.summary,
+						0,
+						0,
+						this.markdownTheme,
+						{ color: (text: string) => theme.fg("customMessageText", text) },
+						{ transform: (text, width) => `**Branch Summary**\n\n${transform(text, width)}` },
+					),
 				);
 			} else {
 				body.addChild(
@@ -83,7 +99,7 @@ export class BranchSummaryMessageComponent extends Container {
 	private nativeRow(body: Component): Container {
 		const row = new Container();
 		row.addChild(new Spacer(1));
-		const box = new Box(1, 1, (text) => theme.bg("customMessageBg", text));
+		const box = new Box(this.outputPad, 1, (text) => theme.bg("customMessageBg", text));
 		box.addChild(body);
 		row.addChild(
 			new MouseRegion(box, (event) => {
@@ -104,6 +120,8 @@ export class BranchSummaryMessageComponent extends Container {
 				expanded: this.expanded,
 				outputPad: this.outputPad,
 				isStreaming: false,
+				keyText,
+				keyHint,
 			},
 			theme,
 		);

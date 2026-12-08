@@ -74,7 +74,7 @@ function createFakeMode() {
 		toolCallMessageRenderContexts: new Map<string, SessionMessageRenderContext>(),
 		liveMessageComponents: new WeakMap<AgentMessage, { component: UserMessageComponent | CustomMessageComponent }>(),
 		settingsManager: {
-			getShowCacheMissNotices: () => false,
+			getNotices: () => ({ cacheMisses: false }),
 			getShowImages: () => false,
 			getImageWidthCells: () => 60,
 		},
@@ -119,6 +119,7 @@ describe("InteractiveMode persisted session rendering", () => {
 				{
 					type: "session_message",
 					message,
+					timestamp: entry.timestamp,
 					renderContext: {
 						entryId: "user-entry",
 						segmentNumber: 3,
@@ -228,7 +229,7 @@ describe("InteractiveMode persisted session rendering", () => {
 			const observations = seen.filter((item) => item.role === role);
 			expect(observations.length).toBeGreaterThan(0);
 			for (const observation of observations) {
-				expect(observation.options).toStrictEqual({ entryId, expanded: false, outputPad: 1, isStreaming: false });
+				expect(observation.options).toMatchObject({ entryId, expanded: false, outputPad: 1, isStreaming: false });
 				if (role === "branchSummary") {
 					expect(observation.fromId).toBe("abandoned-leaf");
 					expect(observation.options.entryId).not.toBe(observation.fromId);
@@ -376,14 +377,15 @@ describe("InteractiveMode persisted session rendering", () => {
 		const userContext = { entryId: "user-entry", segmentNumber: 1, segmentKind: "user" as const };
 		const callContext = { entryId: "assistant-entry", segmentNumber: 2, segmentKind: "agent" as const };
 		const resultContext = { entryId: "result-entry", segmentNumber: 2, segmentKind: "agent" as const };
+		const timestamp = "2026-08-25T00:00:00.000Z";
 		const fake = createFakeMode();
 
 		renderSessionItems.call(
 			fake,
 			[
-				{ type: "session_message", message: userMessage, renderContext: userContext },
-				{ type: "session_message", message: assistantMessage, renderContext: callContext },
-				{ type: "session_message", message: toolResult, renderContext: resultContext },
+				{ type: "session_message", message: userMessage, renderContext: userContext, timestamp },
+				{ type: "session_message", message: assistantMessage, renderContext: callContext, timestamp },
+				{ type: "session_message", message: toolResult, renderContext: resultContext, timestamp },
 			],
 			{ populateHistory: true, isReplay: true },
 		);
@@ -392,10 +394,12 @@ describe("InteractiveMode persisted session rendering", () => {
 			populateHistory: true,
 			isReplay: true,
 			renderContext: userContext,
+			timestamp,
 		});
 		expect(fake.addMessageToChat).toHaveBeenNthCalledWith(2, assistantMessage, {
 			isReplay: true,
 			renderContext: callContext,
+			timestamp,
 		});
 		expect(fake.maybeShowAssistantDiagnostics).toHaveBeenCalledExactlyOnceWith(assistantMessage);
 		const tool = fake.chatContainer.children.find(

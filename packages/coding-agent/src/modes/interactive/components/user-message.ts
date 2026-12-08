@@ -9,6 +9,7 @@ import type {
 } from "../../../core/extensions/types.ts";
 import { getMarkdownTheme, theme } from "../theme/theme.ts";
 import { composeBuiltInMessageRenderer } from "./built-in-message-renderer.ts";
+import { keyHint, keyText } from "./keybinding-hints.ts";
 import { createMarkdownTransform } from "./markdown-transform.ts";
 import { SkillInvocationMessageComponent } from "./skill-invocation-message.ts";
 
@@ -28,7 +29,10 @@ export class UserMessageComponent extends Container {
 	private message?: BuiltInMessageByRole["user"];
 	private renderContext: SessionMessageRenderContext;
 	private skillBlock?: ParsedSkillBlock;
+	private messageId?: string;
+	private timestamp?: string;
 	private expanded = false;
+	private zoneLines?: { source: readonly string[]; lines: string[] };
 
 	constructor(
 		text: string,
@@ -39,6 +43,8 @@ export class UserMessageComponent extends Container {
 		message?: BuiltInMessageByRole["user"],
 		renderContext: SessionMessageRenderContext = {},
 		skillBlock?: ParsedSkillBlock,
+		messageId?: string,
+		timestamp?: string,
 	) {
 		super();
 		this.text = text;
@@ -46,6 +52,8 @@ export class UserMessageComponent extends Container {
 		this.outputPad = outputPad;
 		this.markdownTransformers = markdownTransformers;
 		this.skillBlock = skillBlock;
+		this.messageId = messageId;
+		this.timestamp = timestamp;
 		this.renderer = composeBuiltInMessageRenderer(
 			() =>
 				this.skillBlock
@@ -86,14 +94,27 @@ export class UserMessageComponent extends Container {
 			{
 				preserveOrderedListMarkers: true,
 				preserveBackslashEscapes: true,
-				transform: createMarkdownTransform("user", false, this.markdownTransformers),
+				transform: createMarkdownTransform(
+					"user",
+					() => false,
+					this.markdownTransformers,
+					this.renderContext.entryId ?? this.messageId,
+					this.timestamp,
+				),
 			},
 		);
 	}
 
 	private createSkillSurface(): Component {
 		const surface = new Container();
-		const skill = new SkillInvocationMessageComponent(this.skillBlock!, this.markdownTheme);
+		const skill = new SkillInvocationMessageComponent(
+			this.skillBlock!,
+			this.markdownTheme,
+			this.outputPad,
+			this.markdownTransformers,
+			this.renderContext.entryId ?? this.messageId,
+			this.timestamp,
+		);
 		skill.setExpanded(this.expanded);
 		surface.addChild(skill);
 		if (this.text) {
@@ -115,6 +136,8 @@ export class UserMessageComponent extends Container {
 						expanded: this.expanded,
 						outputPad: this.outputPad,
 						isStreaming: false,
+						keyHint,
+						keyText,
 					},
 					theme,
 				)
@@ -130,14 +153,19 @@ export class UserMessageComponent extends Container {
 		this.addChild(contentBox);
 	}
 
-	override render(width: number): string[] {
+	override render(width: number): readonly string[] {
 		const lines = super.render(width);
 		if (lines.length === 0) {
 			return lines;
 		}
 
-		lines[0] = OSC133_ZONE_START + lines[0];
-		lines[lines.length - 1] = OSC133_ZONE_END + OSC133_ZONE_FINAL + lines[lines.length - 1];
-		return lines;
+		// Container output is shared across frames; copy it once per change instead of mutating it.
+		if (this.zoneLines?.source !== lines) {
+			const zoned = [...lines];
+			zoned[0] = OSC133_ZONE_START + zoned[0];
+			zoned[zoned.length - 1] = OSC133_ZONE_END + OSC133_ZONE_FINAL + zoned[zoned.length - 1];
+			this.zoneLines = { source: lines, lines: zoned };
+		}
+		return this.zoneLines.lines;
 	}
 }

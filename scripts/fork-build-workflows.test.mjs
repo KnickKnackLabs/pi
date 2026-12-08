@@ -9,8 +9,9 @@ const ci = readFileSync(new URL("../.github/workflows/ci.yml", import.meta.url),
 const release = readFileSync(new URL("../.github/workflows/release-kkl.yml", import.meta.url), "utf8");
 
 test("fork CI and binary releases use pinned model data", () => {
-	assert.match(ci, /run: npm run build:offline\s/);
-	assert.doesNotMatch(ci, /run: npm run build\s/);
+	assert.equal([...ci.matchAll(/node scripts\/hydrate-pinned-models\.mjs\s+npm run build:offline\s/g)].length, 2);
+	assert.doesNotMatch(ci, /npm run build\s/);
+	assert.match(release, /run: node scripts\/hydrate-pinned-models\.mjs\s/);
 	assert.match(release, /run: \.\/scripts\/build-binaries\.sh --offline-model-data\s/);
 });
 

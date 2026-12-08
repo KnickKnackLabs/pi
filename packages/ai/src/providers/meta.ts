@@ -19,6 +19,7 @@ export function metaProvider(): Provider<"openai-responses"> {
 			}),
 		},
 		models: Object.values(META_MODELS),
+		apiId: "openai-responses",
 		api: openAIResponsesApi(),
 	});
 }

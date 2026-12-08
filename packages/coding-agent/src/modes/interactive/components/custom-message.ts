@@ -3,6 +3,7 @@ import { Box, type Component, Container, Markdown, type MarkdownTheme, Spacer, T
 import type {
 	BuiltInMessageRenderer,
 	BuiltInMessageRendererTransform,
+	MarkdownTransformer,
 	MessageRenderer,
 	MessageRenderOptions,
 	SessionMessageRenderContext,
@@ -10,6 +11,8 @@ import type {
 import type { CustomMessage } from "../../../core/messages.ts";
 import { getMarkdownTheme, theme } from "../theme/theme.ts";
 import { composeBuiltInMessageRenderer } from "./built-in-message-renderer.ts";
+import { keyHint, keyText } from "./keybinding-hints.ts";
+import { createMarkdownTransform } from "./markdown-transform.ts";
 
 /** Complete custom-message row; whole-row transforms also own the leading spacer. */
 export class CustomMessageComponent extends Container {
@@ -20,6 +23,8 @@ export class CustomMessageComponent extends Container {
 	private outputPad: number;
 	private renderContext: SessionMessageRenderContext;
 	private renderer: BuiltInMessageRenderer<"custom">;
+	private markdownTransformers: readonly MarkdownTransformer[];
+	private timestamp?: string;
 
 	constructor(
 		message: CustomMessage<unknown>,
@@ -28,6 +33,8 @@ export class CustomMessageComponent extends Container {
 		outputPad = 1,
 		renderContext: SessionMessageRenderContext = {},
 		transforms: readonly BuiltInMessageRendererTransform<"custom">[] = [],
+		markdownTransformers: readonly MarkdownTransformer[] = [],
+		timestamp?: string,
 	) {
 		super();
 		this.message = message;
@@ -35,6 +42,8 @@ export class CustomMessageComponent extends Container {
 		this.markdownTheme = markdownTheme;
 		this.outputPad = outputPad;
 		this.renderContext = renderContext;
+		this.markdownTransformers = markdownTransformers;
+		this.timestamp = timestamp;
 		this.renderer = composeBuiltInMessageRenderer((snapshot, options) => {
 			const row = new Container();
 			row.addChild(new Spacer(1));
@@ -78,7 +87,7 @@ export class CustomMessageComponent extends Container {
 				// Preserve native fallback if a registered custom renderer fails.
 			}
 		}
-		const box = new Box(1, 1, (text) => theme.bg("customMessageBg", text));
+		const box = new Box(options.outputPad, 1, (text) => theme.bg("customMessageBg", text));
 		box.addChild(new Text(theme.fg("customMessageLabel", `\x1b[1m[${message.customType}]\x1b[22m`), 0, 0));
 		box.addChild(new Spacer(1));
 		const text =
@@ -89,9 +98,22 @@ export class CustomMessageComponent extends Container {
 						.map((c) => c.text)
 						.join("\n");
 		box.addChild(
-			new Markdown(text, 0, 0, this.markdownTheme, {
-				color: (value: string) => theme.fg("customMessageText", value),
-			}),
+			new Markdown(
+				text,
+				0,
+				0,
+				this.markdownTheme,
+				{ color: (value: string) => theme.fg("customMessageText", value) },
+				{
+					transform: createMarkdownTransform(
+						"custom",
+						() => false,
+						this.markdownTransformers,
+						options.entryId,
+						this.timestamp,
+					),
+				},
+			),
 		);
 		return box;
 	}
@@ -105,6 +127,8 @@ export class CustomMessageComponent extends Container {
 				expanded: this._expanded,
 				outputPad: this.outputPad,
 				isStreaming: false,
+				keyText,
+				keyHint,
 			},
 			theme,
 		);
@@ -112,7 +136,7 @@ export class CustomMessageComponent extends Container {
 			this.addChild(result.component);
 		} else {
 			this.addChild(new Spacer(1));
-			const box = new Box(1, 1, (text) => theme.bg("customMessageBg", text));
+			const box = new Box(this.outputPad, 1, (text) => theme.bg("customMessageBg", text));
 			box.addChild(result.component);
 			this.addChild(box);
 		}

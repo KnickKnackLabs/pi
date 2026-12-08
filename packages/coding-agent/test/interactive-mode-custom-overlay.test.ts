@@ -40,6 +40,7 @@ function createFixture({ onTestFinished }: TestContext) {
 		ui,
 		editor: { getText: () => "draft" },
 		editorContainer: new Container(),
+		extensionOverlays: new Map(),
 		keybindings: {},
 	};
 	const custom = (
