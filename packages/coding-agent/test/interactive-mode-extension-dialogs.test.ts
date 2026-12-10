@@ -16,6 +16,7 @@ type DialogContext = {
 	overlays: Component[];
 	nextBlockingOverlayId: number;
 	extensionOverlays: Map<unknown, () => void>;
+	chatContainer: { clearResetListeners: () => void };
 	programStatus: { setBlocked: ReturnType<typeof vi.fn> };
 	disposeActiveSelector: () => void;
 	toggleToolOutputExpansion: () => void;
@@ -74,6 +75,7 @@ function createContext(): DialogContext & DialogMethods {
 		overlays: [],
 		nextBlockingOverlayId: 0,
 		extensionOverlays: new Map(),
+		chatContainer: { clearResetListeners: vi.fn() },
 		programStatus: { setBlocked: vi.fn() },
 		disposeActiveSelector: vi.fn(),
 		toggleToolOutputExpansion: vi.fn(),

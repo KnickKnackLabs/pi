@@ -253,6 +253,7 @@ describe("ModelRuntime image generation", () => {
 					},
 				},
 				models: [imageModel("hybrid", "shared")],
+				apiId: "test-chat",
 				api: {
 					stream: rejectDispatch,
 					streamSimple: rejectDispatch,

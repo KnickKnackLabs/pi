@@ -516,6 +516,7 @@ describe("InteractiveMode.showExtensionCustom", () => {
 			disposeActiveSelector: vi.fn(),
 			...extensionDialogState(),
 			// The rest of resetExtensionUI is not under test here.
+			chatContainer: { clearResetListeners: vi.fn() },
 			clearExtensionTerminalInputListeners: vi.fn(),
 			setExtensionFooter: vi.fn(),
 			setExtensionHeader: vi.fn(),

@@ -301,6 +301,11 @@
               "source": {
                 "type": "string"
               },
+              "update": {
+                "type": "string",
+                "const": "startup",
+                "description": "Update this package at startup."
+              },
               "autoload": {
                 "type": "boolean",
                 "description": "When false, start empty and only apply explicit resource patterns."
