@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { Agent } from "@earendil-works/pi-agent-core";
-import { Type } from "@earendil-works/pi-ai";
+import { PI_AI_VERSION } from "@earendil-works/pi-ai";
 import { createAgentSession } from "@earendil-works/pi-coding-agent";
 import { Text } from "@earendil-works/pi-tui";
 
@@ -22,7 +22,7 @@ for (const [location, entry] of Object.entries(lock.packages)) {
 }
 assert.ok(forkCount > 1, "Expected coding-agent and sibling fork packages");
 assert.equal(typeof Agent, "function");
-assert.equal(typeof Type.Object, "function");
+assert.equal(PI_AI_VERSION, version, "pi-ai runtime version does not match the fork release");
 assert.equal(typeof createAgentSession, "function");
 assert.deepEqual(new Text("Fork consumer", 0, 0).render(40), ["Fork consumer".padEnd(40)]);
 console.log(`Verified ${forkCount} fork packages, core imports, and Text rendering; no provider requests made.`);
