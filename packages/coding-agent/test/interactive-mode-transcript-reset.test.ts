@@ -1,4 +1,4 @@
-import { type Component, getKeybindings, setKeybindings, Text } from "@earendil-works/pi-tui";
+import { type Component, Container, getKeybindings, setKeybindings, Text } from "@earendil-works/pi-tui";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { ExtensionUIContext } from "../src/core/extensions/types.ts";
 import { KeybindingsManager } from "../src/core/keybindings.ts";
@@ -21,6 +21,9 @@ function createMode() {
 	const chatContainer = new TranscriptContainer(vi.fn());
 	return Object.assign(Object.create(InteractiveMode.prototype) as LifecycleMode, {
 		chatContainer,
+		pendingMessagesContainer: new Container(),
+		extensionDialogs: [],
+		extensionOverlays: new Map(),
 		renderSessionEntries: vi.fn(() => {
 			chatContainer.addChild(new Text("replacement", 0, 0));
 		}),
@@ -54,7 +57,7 @@ function createMode() {
 
 function createSettingsMode() {
 	const mode = createMode();
-	const settings = SettingsManager.inMemory({ outputPad: 1, showCacheMissNotices: false });
+	const settings = SettingsManager.inMemory({ outputPad: 1, notices: { cacheMisses: false } });
 	const session = Object.assign(mode.runtimeHost.session, {
 		settingsManager: settings,
 		isStreaming: false,
@@ -118,15 +121,16 @@ describe("InteractiveMode transcript reset subscription", () => {
 			});
 			mode.createExtensionUIContext().onTranscriptReset(reset);
 
-			list.selectItem(setting);
+			list.selectItem(setting === "cache-miss-notices" ? "notices" : setting);
 			list.handleInput("\r");
+			if (setting === "cache-miss-notices") list.handleInput("\r");
 
 			expect(reset).toHaveBeenCalledOnce();
 			expect(observations).toEqual([{ rows: 0, constructions: 0 }]);
 			expect(mode.renderSessionEntries).toHaveBeenCalledOnce();
 			expect(mode.chatContainer.children).not.toContain(oldRow);
 			expect(settings.getOutputPad()).toBe(setting === "output-padding" ? 0 : 1);
-			expect(settings.getShowCacheMissNotices()).toBe(setting === "cache-miss-notices");
+			expect(settings.getNotices().cacheMisses).toBe(setting === "cache-miss-notices");
 		});
 
 		it("does not notify for output padding during streaming or a non-rebuilding display setting", () => {

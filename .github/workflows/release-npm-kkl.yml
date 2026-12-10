@@ -66,6 +66,9 @@ jobs:
       - name: Install dependencies
         run: npm ci --ignore-scripts
 
+      - name: Hydrate pinned model data
+        run: node scripts/hydrate-pinned-models.mjs
+
       - name: Check source and packaging tests
         run: |
           npm run check

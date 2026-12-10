@@ -27,7 +27,7 @@ test("runtime fixture resolves nested shrinkwrapped siblings without top-level h
 		await writeFile(join(codingAgent, "index.js"), "export function createAgentSession() {}\n");
 		const siblings = {
 			"pi-agent-core": "export class Agent {}\n",
-			"pi-ai": "export const Type = { Object() {} };\n",
+			"pi-ai": 'export const PI_AI_VERSION = "1.2.3";\n',
 			"pi-tui": "export class Text { constructor(text) { this.text = text; } render(width) { return [this.text.padEnd(width)]; } }\n",
 		};
 		const packages = {};

@@ -2,11 +2,17 @@ import { describe, expect, it } from "vitest";
 import { lazyApi } from "../src/api/lazy.ts";
 import { envApiKeyAuth } from "../src/auth/helpers.ts";
 import type { AuthContext, AuthEvent } from "../src/auth/types.ts";
+import { getModel as getCompatModel, getModels as getCompatModels } from "../src/compat.ts";
 import { createModels, createProvider, getSupportedThinkingLevels } from "../src/models.ts";
 import { InMemoryModelsStore } from "../src/models-store.ts";
 import {
 	builtinModels,
 	builtinProviders,
+	getAllBuiltinModels,
+	getBuiltinClassifierModel,
+	getBuiltinClassifierModels,
+	getBuiltinImageModel,
+	getBuiltinImageModels,
 	getBuiltinModel,
 	getBuiltinModels,
 	getBuiltinProviders,
@@ -77,7 +83,7 @@ describe("builtin providers", () => {
 		expect(all.length).toBeGreaterThan(500);
 
 		for (const provider of providers) {
-			const list = models.getModels(provider.id);
+			const list = models.getAllModels(provider.id);
 			expect(list.length).toBeGreaterThan(0);
 			expect(list.every((m) => m.provider === provider.id)).toBe(true);
 		}
@@ -85,6 +91,21 @@ describe("builtin providers", () => {
 			api: "pi-messages",
 			provider: "radius",
 		});
+	});
+
+	it("returns empty results for unknown provider ids", () => {
+		const unknownProvider = "not-a-provider" as never;
+		const unknownModel = "x" as never;
+
+		expect(getBuiltinModel(unknownProvider, unknownModel)).toBeUndefined();
+		expect(getBuiltinImageModel(unknownProvider, unknownModel)).toBeUndefined();
+		expect(getBuiltinClassifierModel(unknownProvider, unknownModel)).toBeUndefined();
+		expect(getBuiltinModels(unknownProvider)).toEqual([]);
+		expect(getBuiltinImageModels(unknownProvider)).toEqual([]);
+		expect(getBuiltinClassifierModels(unknownProvider)).toEqual([]);
+		expect(getAllBuiltinModels(unknownProvider)).toEqual([]);
+		expect(getCompatModel(unknownProvider, unknownModel)).toBeUndefined();
+		expect(getCompatModels(unknownProvider)).toEqual([]);
 	});
 
 	it("stores native constrained-sampling capabilities in model metadata", () => {
@@ -96,6 +117,18 @@ describe("builtin providers", () => {
 			supportsOpenAIGrammarTools: true,
 		});
 		expect(getBuiltinModel("anthropic", "claude-haiku-4-5").compat?.supportsStrictTools).toBe(true);
+		const copilotClaude = getBuiltinModels("github-copilot").filter((model) => model.api === "anthropic-messages");
+		expect(copilotClaude.length).toBeGreaterThan(0);
+		for (const model of copilotClaude) expect(model.compat).toMatchObject({ supportsStrictTools: true });
+	});
+
+	// #12316
+	it("sends effort changes in the conversation and warms the cache on GitHub Copilot", () => {
+		const opus = getBuiltinModel("github-copilot", "claude-opus-5.5");
+		expect(opus.compat?.supportsMidConvoEffort).toBe(true);
+		expect(opus.promptCache).toEqual({ short: 300, long: 3600 });
+		expect(getBuiltinModel("github-copilot", "gpt-6-sol").compat?.supportsMidConvoEffort).toBe(true);
+		expect(getBuiltinModel("github-copilot", "gpt-5.6-sol").compat?.supportsMidConvoEffort).toBeUndefined();
 	});
 
 	it("keeps the conservative resize profile on every vision model", () => {
@@ -171,7 +204,7 @@ describe("builtin providers", () => {
 			["openai", "gpt-5.4"],
 			["openai", "gpt-5.5"],
 			["openai", "gpt-6-astra"],
-			["openai-codex", "gpt-5.5"],
+			["openai-codex", "gpt-5.6-sol"],
 			["anthropic", "claude-opus-5"],
 			["opencode", "gpt-5.4"],
 			["opencode", "gpt-5.6-terra"],
@@ -180,15 +213,18 @@ describe("builtin providers", () => {
 			["opencode", "claude-opus-5"],
 			["opencode", "kimi-k3"],
 			["opencode-go", "kimi-k3"],
-			["github-copilot", "gpt-5.6-terra"],
-			["github-copilot", "claude-opus-5"],
+			["github-copilot", "gpt-6.1-terra"],
+			["github-copilot", "claude-opus-5.5"],
 			["github-copilot", "claude-opus-4.8"],
 			["github-copilot", "kimi-k3"],
+			// #12316
+			["github-copilot", "gpt-5.3-codex"],
+			["github-copilot", "mai-code-2-flash"],
 			["deepseek", "deepseek-v4-pro"],
 			["openrouter", "openai/gpt-5.6-terra"],
 		] as const;
 		const unsupported = [
-			["fireworks", "accounts/fireworks/models/kimi-k2p6"],
+			["fireworks", "accounts/fireworks/models/deepseek-v4p1-flash"],
 			["openai", "gpt-4.1"],
 			["openai", "gpt-5.2"],
 			["anthropic", "claude-sonnet-4-5"],
@@ -196,6 +232,7 @@ describe("builtin providers", () => {
 			["opencode", "gpt-5.2"],
 			["opencode", "claude-sonnet-4-5"],
 			["github-copilot", "claude-sonnet-4.6"],
+			["github-copilot", "grok-4.7"],
 			["deepseek", "deepseek-flash"],
 			["openrouter", "anthropic/claude-opus-5"],
 			["openrouter", "moonshotai/kimi-k3"],
@@ -218,7 +255,7 @@ describe("builtin providers", () => {
 		const models = builtinModels();
 		for (const [provider, modelId] of [
 			["opencode", "gpt-5.6-terra"],
-			["github-copilot", "gpt-5.6-terra"],
+			["github-copilot", "gpt-6.1-terra"],
 		] as const) {
 			// Proxies pass `additional_tools` through to OpenAI but are not verified for tool search.
 			expect(models.getModel(provider, modelId)?.compat, `${provider}/${modelId}`).toMatchObject({
@@ -228,15 +265,16 @@ describe("builtin providers", () => {
 				"supportsToolSearch",
 			);
 		}
-		// Proxied Anthropic endpoints reject `tool_addition`/`tool_removal` blocks.
-		for (const provider of ["opencode", "github-copilot"] as const) {
-			expect(models.getModel(provider, "claude-opus-5")?.compat, provider).not.toHaveProperty(
-				"supportsMidConvoToolChanges",
-			);
+		// OpenCode rejects `tool_addition`/`tool_removal` blocks; Copilot passes them through (#12316).
+		expect(models.getModel("opencode", "claude-opus-5")?.compat).not.toHaveProperty("supportsMidConvoToolChanges");
+		for (const [provider, modelId] of [
+			["anthropic", "claude-opus-5"],
+			["github-copilot", "claude-opus-5.5"],
+		] as const) {
+			expect(models.getModel(provider, modelId)?.compat, `${provider}/${modelId}`).toMatchObject({
+				supportsMidConvoToolChanges: true,
+			});
 		}
-		expect(models.getModel("anthropic", "claude-opus-5")?.compat).toMatchObject({
-			supportsMidConvoToolChanges: true,
-		});
 		// Kimi-style tool-bearing system messages survive Moonshot and OpenCode but not Copilot.
 		for (const provider of ["moonshotai", "moonshotai-cn", "opencode", "opencode-go"] as const) {
 			expect(models.getModel(provider, "kimi-k3")?.compat, provider).toMatchObject({

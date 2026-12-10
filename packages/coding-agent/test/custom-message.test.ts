@@ -1,6 +1,6 @@
 import { Text } from "@earendil-works/pi-tui";
 import { describe, expect, test } from "vitest";
-import type { MessageRenderer, MessageRenderOptions } from "../src/core/extensions/types.ts";
+import type { MarkdownTransformContext, MessageRenderer, MessageRenderOptions } from "../src/core/extensions/types.ts";
 import type { CustomMessage } from "../src/core/messages.ts";
 import { CustomMessageComponent } from "../src/modes/interactive/components/custom-message.ts";
 import { initTheme } from "../src/modes/interactive/theme/theme.ts";
@@ -25,7 +25,7 @@ describe("CustomMessageComponent", () => {
 			entryId: "custom-entry",
 		});
 
-		expect(optionsSeen).toEqual([{ entryId: "custom-entry", expanded: false, outputPad: 1 }]);
+		expect(optionsSeen).toMatchObject([{ entryId: "custom-entry", expanded: false, outputPad: 1 }]);
 		expect(
 			component
 				.render(40)
@@ -35,14 +35,51 @@ describe("CustomMessageComponent", () => {
 
 		component.setOutputPad(0);
 
-		expect(optionsSeen.at(-1)).toEqual({ entryId: "custom-entry", expanded: false, outputPad: 0 });
+		expect(optionsSeen.at(-1)).toMatchObject({ entryId: "custom-entry", expanded: false, outputPad: 0 });
 		component.setRenderContext({ entryId: "updated-custom-entry" });
-		expect(optionsSeen.at(-1)).toEqual({ entryId: "updated-custom-entry", expanded: false, outputPad: 0 });
+		expect(optionsSeen.at(-1)).toMatchObject({ entryId: "updated-custom-entry", expanded: false, outputPad: 0 });
 		expect(
 			component
 				.render(40)
 				.map(stripAnsi)
 				.some((line) => line.startsWith("custom")),
 		).toBe(true);
+	});
+
+	test("runs Markdown transformers on default-rendered content", () => {
+		initTheme("dark");
+		const contexts: MarkdownTransformContext[] = [];
+		const message: CustomMessage = {
+			role: "custom",
+			customType: "test",
+			content: "original",
+			display: true,
+			timestamp: Date.now(),
+		};
+		const component = new CustomMessageComponent(
+			message,
+			undefined,
+			undefined,
+			1,
+			{ entryId: "entry-1" },
+			[],
+			[
+				(markdown, context) => {
+					contexts.push(context);
+					return markdown.replace("original", "transformed");
+				},
+			],
+			"2025-01-15T10:30:00.000Z",
+		);
+
+		const rendered = component.render(40).map(stripAnsi).join("\n");
+		expect(rendered).toContain("transformed");
+		expect(rendered).not.toContain("original");
+		expect(contexts[0]).toMatchObject({
+			messageType: "custom",
+			isStreaming: false,
+			messageId: "entry-1",
+			timestamp: "2025-01-15T10:30:00.000Z",
+		});
 	});
 });

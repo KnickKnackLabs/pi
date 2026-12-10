@@ -18,6 +18,7 @@ type GitSourceLocation = {
 export type GitSource = GitSourceLocation &
 	(
 		| { ref?: undefined; range?: undefined; pinned: false }
+		// An exact branch, tag, or commit is reconciled without rewriting the configured ref.
 		| { ref: string; range?: undefined; pinned: true }
 		| { ref?: undefined; range: string; pinned: false }
 	);

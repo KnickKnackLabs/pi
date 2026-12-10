@@ -151,8 +151,13 @@ describe("DefaultPackageManager git update", () => {
 				}
 			};
 
+			const updated: string[] = [];
+			packageManager.setProgressCallback((event) => {
+				if (event.type === "result" && event.action === "update" && event.message) updated.push(event.message);
+			});
 			await packageManager.update();
 
+			expect(updated).toEqual([]);
 			expect(executedCommands).toContain(
 				"git fetch --prune --no-tags origin +refs/heads/main:refs/remotes/origin/main",
 			);
@@ -166,16 +171,75 @@ describe("DefaultPackageManager git update", () => {
 		it("should update to latest commit when remote has new commits", async () => {
 			setupRemoteAndInstall();
 			expect(getFileContent(installedDir, "extension.ts")).toBe("// v1");
+			const oldCommit = getCurrentCommit(installedDir);
 
 			// Add a new commit to remote
 			const newCommit = createCommit(remoteDir, "extension.ts", "// v2", "Second commit");
 
 			// Update via package manager (no args = uses settings)
+			const updated: string[] = [];
+			packageManager.setProgressCallback((event) => {
+				if (event.type === "result" && event.action === "update" && event.message) updated.push(event.message);
+			});
 			await packageManager.update();
 
 			// Verify update succeeded
+			expect(updated).toEqual([`${gitSource} ${oldCommit.slice(0, 7)} -> ${newCommit.slice(0, 7)}`]);
 			expect(getCurrentCommit(installedDir)).toBe(newCommit);
 			expect(getFileContent(installedDir, "extension.ts")).toBe("// v2");
+		});
+	});
+
+	describe("git clean failures", () => {
+		// https://github.com/earendil-works/pi/issues/11597
+		it("should install dependencies and retry the clean later when git clean fails", async () => {
+			setupRemoteAndInstall();
+			const newCommit = createCommit(
+				remoteDir,
+				"package.json",
+				JSON.stringify({ name: "test-extension", version: "1.0.0" }),
+				"Add package.json",
+			);
+
+			const executedCommands: string[] = [];
+			let failClean = true;
+			const managerWithInternals = packageManager as unknown as {
+				runCommand: (command: string, args: string[], options?: { cwd?: string }) => Promise<void>;
+			};
+			managerWithInternals.runCommand = async (command, args, options) => {
+				const commandLine = `${command} ${args.join(" ")}`;
+				executedCommands.push(commandLine);
+				if (command === "npm") return;
+				if (commandLine === "git clean -fdx" && failClean) {
+					throw new Error("git clean -fdx failed with code 1");
+				}
+				const result = spawnSync(command, args, { cwd: options?.cwd, encoding: "utf-8" });
+				if (result.status !== 0) {
+					throw new Error(`Command failed: ${commandLine}\n${result.stderr}`);
+				}
+			};
+			const progressMessages: string[] = [];
+			packageManager.setProgressCallback((event) => {
+				if (event.type === "progress" && event.message) progressMessages.push(event.message);
+			});
+			const markerPath = join(agentDir, "git", "github.com", "test", ".extension.pi-update-incomplete");
+
+			await packageManager.update();
+
+			expect(getCurrentCommit(installedDir)).toBe(newCommit);
+			expect(executedCommands).toContain("git clean -fdx");
+			expect(executedCommands.some((command) => command.startsWith("npm install"))).toBe(true);
+			expect(progressMessages.some((message) => message.includes("Could not remove all untracked files"))).toBe(
+				true,
+			);
+			expect(existsSync(markerPath)).toBe(true);
+
+			failClean = false;
+			executedCommands.length = 0;
+			await packageManager.update();
+
+			expect(executedCommands).toContain("git clean -fdx");
+			expect(existsSync(markerPath)).toBe(false);
 		});
 	});
 
@@ -280,9 +344,10 @@ describe("DefaultPackageManager git update", () => {
 			expect(getFileContent(cachedDir, "pi-extensions/session-breakdown.ts")).toBe("// fresh");
 		});
 
-		it("should not refresh matching pinned temporary git sources", async () => {
+		it("should not refresh temporary git sources pinned to the checked-out commit", async () => {
+			const source = `${gitSource}@abc1234`;
 			const managerWithPaths = packageManager as unknown as PackageManagerPathInternals;
-			const cachedDir = managerWithPaths.getGitInstallPath(managerWithPaths.parseSource(gitSource), "temporary");
+			const cachedDir = managerWithPaths.getGitInstallPath(managerWithPaths.parseSource(source), "temporary");
 			const extensionFile = join(cachedDir, "pi-extensions", "session-breakdown.ts");
 
 			rmSync(cachedDir, { recursive: true, force: true });
@@ -302,14 +367,14 @@ describe("DefaultPackageManager git update", () => {
 				executedCommands.push(`${command} ${args.join(" ")}`);
 			};
 			managerWithInternals.runCommandCapture = async (_command, args) => {
-				if (args[0] === "rev-parse" && (args[1] === "HEAD" || args[1] === "main^{commit}")) {
-					return "pinned-head";
+				if (args[0] === "rev-parse" && (args[1] === "HEAD" || args[1] === "abc1234^{commit}")) {
+					return "abc1234def5678901234567890123456789012345";
 				}
 				if (args[0] === "status") return "";
 				throw new Error(`Unexpected command: git ${args.join(" ")}`);
 			};
 
-			await packageManager.resolveExtensionSources([`${gitSource}@main`], { temporary: true });
+			await packageManager.resolveExtensionSources([source], { temporary: true });
 
 			expect(executedCommands).toEqual([]);
 			expect(getFileContent(cachedDir, "pi-extensions/session-breakdown.ts")).toBe("// pinned");

@@ -3,6 +3,7 @@ import { Container, Text } from "@earendil-works/pi-tui";
 import { describe, expect, test } from "vitest";
 import type { BuiltInMessageRenderer, BuiltInMessageRendererTransform } from "../src/core/extensions/types.ts";
 import { composeBuiltInMessageRenderer } from "../src/modes/interactive/components/built-in-message-renderer.ts";
+import { keyHint, keyText } from "../src/modes/interactive/components/keybinding-hints.ts";
 import { initTheme, theme } from "../src/modes/interactive/theme/theme.ts";
 import { stripAnsi } from "../src/utils/ansi.ts";
 
@@ -16,6 +17,8 @@ const options = {
 	expanded: false,
 	outputPad: 1,
 	isStreaming: false,
+	keyHint,
+	keyText,
 };
 
 function wrappingTransform(label: string, trace: string[]): BuiltInMessageRendererTransform<"user"> {

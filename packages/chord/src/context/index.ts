@@ -1,7 +1,26 @@
-import type { Context, ContextKey } from "../types.ts";
+import { NOOP_TELEMETRY_CONTEXT, type SpanOptions, type TelemetrySpan } from "@earendil-works/pi-telemetry";
+
+/** Typed identity for one value carried by a {@link Context}. */
+export interface ContextKey<T> {
+	readonly token: symbol;
+	/** Type-only marker that prevents keys with different value types from being interchangeable. */
+	readonly valueType?: (value: T) => T;
+}
+
+/** Immutable invocation-scoped values passed explicitly through operations. */
+export interface Context {
+	readonly abortSignal: AbortSignal | undefined;
+	readonly telemetry: TelemetrySpan;
+	value<T>(key: ContextKey<T>): T | undefined;
+	toString(): string;
+}
 
 const ABORT_SIGNAL_CONTEXT_KEY: ContextKey<AbortSignal | undefined> = Object.freeze({
 	token: Symbol("chord.abortSignal"),
+});
+
+const TELEMETRY_CONTEXT_KEY: ContextKey<TelemetrySpan> = Object.freeze({
+	token: Symbol("chord.telemetry"),
 });
 
 abstract class BaseContext implements Context {
@@ -10,6 +29,10 @@ abstract class BaseContext implements Context {
 
 	get abortSignal(): AbortSignal | undefined {
 		return this.value(ABORT_SIGNAL_CONTEXT_KEY);
+	}
+
+	get telemetry(): TelemetrySpan {
+		return this.value(TELEMETRY_CONTEXT_KEY) ?? NOOP_TELEMETRY_CONTEXT;
 	}
 }
 
@@ -64,6 +87,23 @@ export function withContextValue<T>(key: ContextKey<T>, value: T, parent: Contex
 	return new ContextValue(parent, key, value);
 }
 
+/** Derive an explicit telemetry parent without changing cancellation or application values. */
+export function withTelemetry<T extends TelemetrySpan>(
+	telemetry: T,
+	context: Context,
+): Context & { readonly telemetry: T } {
+	return withContextValue(TELEMETRY_CONTEXT_KEY, telemetry, context) as Context & { readonly telemetry: T };
+}
+
+/** Run a child span with a derived context whose telemetry member is that span. */
+export function traceIn<T>(
+	options: SpanOptions,
+	fn: (context: Context) => T | Promise<T>,
+	context: Context,
+): Promise<T> {
+	return context.telemetry.startSpan(options, (span) => fn(withTelemetry(span, context)));
+}
+
 /**
  * Derive a context cancelled by either the parent signal or the supplied signal.
  * The parent context remains unchanged.
@@ -98,7 +138,11 @@ export function withCancel(context: Context): {
 export function awaitWithContext<T>(promise: Promise<T>, context: Context): Promise<T> {
 	const signal = context.abortSignal;
 	if (signal === undefined) return promise;
-	if (signal.aborted) return Promise.reject(abortError(signal));
+	if (signal.aborted) {
+		// Its rejection is observed as on the other path: work abandoned before it settled crashes nothing.
+		void promise.catch(() => {});
+		return Promise.reject(abortError(signal));
+	}
 	return new Promise<T>((resolve, reject) => {
 		const onAbort = (): void => reject(abortError(signal));
 		signal.addEventListener("abort", onAbort, { once: true });

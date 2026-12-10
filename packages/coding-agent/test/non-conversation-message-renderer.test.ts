@@ -44,7 +44,7 @@ describe("non-conversation message transforms", () => {
 		component.invalidate();
 		component.setOutputPad(0);
 		expect(factories).toBe(1);
-		expect(seen.at(-1)).toEqual({ entryId: "summary-id", expanded: true, outputPad: 0, isStreaming: false });
+		expect(seen.at(-1)).toMatchObject({ entryId: "summary-id", expanded: true, outputPad: 0, isStreaming: false });
 	});
 
 	test("self-rendered hidden summaries leave no spacer or box rows", () => {
